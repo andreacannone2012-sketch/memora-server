@@ -205,3 +205,9 @@ Struttura: `app/server.py` (ASGI, routing, auth, upload/download), `app/multipar
 - Gli hash delle dipendenze non sono inclusi (serve rete): `scripts/lock-requirements.sh` li genera.
 - Lo spazio libero è controllato per ogni upload, non riservato tra upload simultanei: se il disco si riempie
   durante la scrittura, il server risponde `507` e scarta il temporaneo.
+
+## HTTP o HTTPS
+
+Di default il server parla HTTP (va bene in LAN/VPN: l'app Memora accetta sia `http://` sia `https://`).
+Per HTTPS direttamente dal server imposta `MEMORA_TLS_CERT` e `MEMORA_TLS_KEY` (percorsi nel container,
+es. `/data/tls/fullchain.pem`). In alternativa usa un reverse proxy. Con HTTP il token viaggia in chiaro.

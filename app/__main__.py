@@ -7,6 +7,18 @@ import os
 import sys
 
 
+def _tls_files() -> tuple[str | None, str | None]:
+    """TLS opzionale: attivo solo se MEMORA_TLS_CERT e MEMORA_TLS_KEY sono impostati (entrambi)."""
+    cert = os.environ.get("MEMORA_TLS_CERT", "").strip() or None
+    key = os.environ.get("MEMORA_TLS_KEY", "").strip() or None
+    if bool(cert) != bool(key):
+        raise ValueError("MEMORA_TLS_CERT e MEMORA_TLS_KEY vanno impostati insieme")
+    for path in (cert, key):
+        if path and not os.path.isfile(path):
+            raise ValueError(f"file TLS non trovato: {path}")
+    return cert, key
+
+
 def _serve() -> int:
     from .config import ConfigError, Settings
     from .logs import setup_logging
@@ -17,6 +29,11 @@ def _serve() -> int:
         print(f"CONFIGURAZIONE NON VALIDA: {exc}", file=sys.stderr)
         return 2
     setup_logging(settings.log_level)
+    try:
+        tls_cert, tls_key = _tls_files()
+    except ValueError as exc:
+        print(f"CONFIGURAZIONE NON VALIDA: {exc}", file=sys.stderr)
+        return 2
     import uvicorn
 
     from .server import create_app
@@ -35,6 +52,8 @@ def _serve() -> int:
         proxy_headers=False,  # gli X-Forwarded-* li gestiamo noi, solo da proxy fidati
         timeout_keep_alive=75,
         timeout_graceful_shutdown=30,
+        ssl_certfile=tls_cert,
+        ssl_keyfile=tls_key,
     )
     return 0
 
@@ -60,11 +79,19 @@ def _reindex() -> int:
 
 
 def _healthcheck() -> int:
+    import ssl
     import urllib.request
 
     port = os.environ.get("MEMORA_PORT", "8080")
+    tls = bool(os.environ.get("MEMORA_TLS_CERT", "").strip())
+    ctx = None
+    if tls:  # healthcheck locale su 127.0.0.1: il certificato non combacia con l'host, non è un controllo di fiducia
+        ctx = ssl.create_default_context()
+        ctx.check_hostname = False
+        ctx.verify_mode = ssl.CERT_NONE
+    scheme = "https" if tls else "http"
     try:
-        with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/v1/health", timeout=4) as resp:  # noqa: S310
+        with urllib.request.urlopen(f"{scheme}://127.0.0.1:{port}/api/v1/health", timeout=4, context=ctx) as resp:  # noqa: S310
             ok = resp.status == 200 and json.loads(resp.read()).get("status") == "ok"
     except Exception:
         return 1
@@ -76,7 +103,8 @@ def _check_config() -> int:
 
     try:
         Settings.from_env()
-    except ConfigError as exc:
+        _tls_files()
+    except (ConfigError, ValueError) as exc:
         print(f"CONFIGURAZIONE NON VALIDA: {exc}", file=sys.stderr)
         return 2
     print("configurazione ok")

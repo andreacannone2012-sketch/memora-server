@@ -67,6 +67,8 @@ services:
       MEMORA_MIN_FREE_BYTES: ${MEMORA_MIN_FREE_BYTES:-256MiB}
       MEMORA_LOG_LEVEL: ${MEMORA_LOG_LEVEL:-INFO}
       MEMORA_TRUSTED_PROXIES: ${MEMORA_TRUSTED_PROXIES:-}
+      MEMORA_TLS_CERT: ${MEMORA_TLS_CERT:-}
+      MEMORA_TLS_KEY: ${MEMORA_TLS_KEY:-}
     volumes:
       - ${MEMORA_DATA_DIR:-/DATA/AppData/memora/data}:/data
     ports:

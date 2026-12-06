@@ -69,6 +69,8 @@ services:
       MEMORA_LOG_LEVEL: INFO
       # IP del tuo reverse proxy HTTPS (per vedere l'IP vero dei client). Vuoto = ignora X-Forwarded-For.
       MEMORA_TRUSTED_PROXIES: ""
+      MEMORA_TLS_CERT: ""
+      MEMORA_TLS_KEY: ""
     volumes:
       - /DATA/AppData/memora/data:/data
     ports:
