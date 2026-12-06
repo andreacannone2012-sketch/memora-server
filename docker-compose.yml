@@ -1,0 +1,90 @@
+# Memora server. L'HTTPS è gestito da te (il tuo reverse proxy/tunnel punta a NAS:MEMORA_HOST_PORT).
+name: memora
+
+x-memora-image: &memora-image
+  image: memora-server:1.0.0
+  build:
+    context: .
+    target: runtime
+
+x-casaos:
+  architectures: [amd64, arm64]
+  main: memora
+  author: Memora
+  developer: Memora
+  category: Utilities
+  icon: https://raw.githubusercontent.com/walkxcode/dashboard-icons/main/png/docker.png
+  index: /api/v1/health
+  port_map: "8080"
+  scheme: http
+  title:
+    it_IT: Memora Server
+    en_US: Memora Server
+  tagline:
+    it_IT: Riceve le lezioni registrate dall'app Memora
+    en_US: Receives lessons recorded by the Memora app
+  description:
+    it_IT: >-
+      Server privato per l'app Android Memora. Riceve in sicurezza audio, titoli, appunti e segnalibri
+      delle lezioni e li salva sul tuo NAS. Va messo dietro il tuo HTTPS.
+    en_US: >-
+      Private server for the Memora Android app. Securely receives lesson audio, titles, notes and
+      bookmarks and stores them on your NAS. Put it behind your HTTPS.
+
+services:
+  # Esegue una volta sola: rende /data scrivibile all'utente non root (10001) del server.
+  memora-init:
+    <<: *memora-image
+    user: "0:0"
+    entrypoint: ["chown", "-R", "10001:10001", "/data"]
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_READ_SEARCH]
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    network_mode: none
+    restart: "no"
+    volumes:
+      - ${MEMORA_DATA_DIR:-/DATA/AppData/memora/data}:/data
+
+  memora:
+    <<: *memora-image
+    container_name: memora
+    restart: unless-stopped
+    depends_on:
+      memora-init:
+        condition: service_completed_successfully
+    user: "10001:10001"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs:
+      - /tmp:size=64m,noexec,nosuid
+    stop_grace_period: 40s
+    environment:
+      MEMORA_API_TOKEN: ${MEMORA_API_TOKEN:?Imposta MEMORA_API_TOKEN nel file .env (scripts/generate-token.sh)}
+      MEMORA_MAX_UPLOAD_BYTES: ${MEMORA_MAX_UPLOAD_BYTES:-4GiB}
+      MEMORA_MAX_CONCURRENT_UPLOADS: ${MEMORA_MAX_CONCURRENT_UPLOADS:-4}
+      MEMORA_MIN_FREE_BYTES: ${MEMORA_MIN_FREE_BYTES:-256MiB}
+      MEMORA_LOG_LEVEL: ${MEMORA_LOG_LEVEL:-INFO}
+      MEMORA_TRUSTED_PROXIES: ${MEMORA_TRUSTED_PROXIES:-}
+    volumes:
+      - ${MEMORA_DATA_DIR:-/DATA/AppData/memora/data}:/data
+    ports:
+      # Il tuo proxy HTTPS punta a questa porta. Per esporla solo al proxy sullo stesso NAS: MEMORA_BIND_ADDR=127.0.0.1
+      - "${MEMORA_BIND_ADDR:-0.0.0.0}:${MEMORA_HOST_PORT:-8080}:8080"
+    x-casaos:
+      envs:
+        - container: MEMORA_API_TOKEN
+          description:
+            it_IT: Token segreto (min. 32 caratteri). Generalo con scripts/generate-token.sh
+            en_US: Secret token (min. 32 chars). Generate it with scripts/generate-token.sh
+      ports:
+        - container: "8080"
+          description:
+            it_IT: Porta del server (il tuo proxy HTTPS punta qui)
+            en_US: Server port (your HTTPS proxy points here)
+      volumes:
+        - container: /data
+          description:
+            it_IT: Lezioni (audio + metadati) e indice. Fai il backup di questa cartella.
+            en_US: Lessons (audio + metadata) and index. Back this folder up.
