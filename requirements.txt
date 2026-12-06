@@ -1,0 +1,5 @@
+# Unica dipendenza di runtime: il server ASGI. Versioni fissate.
+# Per fissare anche gli hash: scripts/lock-requirements.sh  (genera requirements.lock)
+uvicorn==0.34.2
+h11==0.16.0
+click==8.1.8
